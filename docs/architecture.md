@@ -138,3 +138,100 @@ This builds on the existing `?sheet=SHEET_ID` query param (added in MVP) which a
 **Reasoning:** The app is small, visual, and has no backend logic to unit test. The cost of setting up a test framework outweighs the benefit at this stage.
 
 **Revisit when:** the app is stable enough that regressions become a real concern. Playwright E2E is the preferred path — no bundler required, tests the real browser experience.
+
+---
+
+## ADR-010: Frontend module structure — Ember-shaped vanilla modules
+
+**Decision:** Split the single `app.js` into native ES modules (`<script type="module">`, still no bundler) organised by responsibility, using Ember's vocabulary deliberately. Stay vanilla (ADR-001 holds); this is a structure decision, not a framework decision.
+
+**Reasoning:**
+- `app.js` keeps all state in one global `state` object that any function can mutate, so it is unclear who owns what. That gets worse with the backend, auth and routing (ADR-006, ADR-007).
+- Learning goal: the browser fundamentals (DOM, events, fetch, History API, lifecycle) are what a framework hides. Building the router, store and components by hand teaches them.
+- Review goal: choosing where each responsibility lives in Flash is the same judgement needed to review Ember code at work ("should this file have been touched?"). Using Ember's names makes the concepts carry over.
+
+**Structure:**
+```
+frontend/
+  index.html            ← <script type="module" src="app.js">
+  app.js                ← boot only: register routes, start router
+  router.js             ← navigate(name, params); owns showScreen()
+  routes/               ← one per screen: model(params) → setup(model) → teardown()
+    sheet.js            ← URL input screen
+    decks.js            ← deck picker + group filter
+    ready.js            ← size slider, shuffle/reverse toggles
+    study.js            ← card loop, keyboard shortcuts
+    summary.js
+  components/
+    flashcard.js        ← flip animation, front/back/notes, hint text
+    deck-button.js
+  services/
+    library.js          ← the loaded sheet: decks, cards, cardsForDeck(id), last URL
+  models/
+    session.js          ← pure logic: create, answer, isComplete, repeat. No DOM.
+  data/
+    gviz.js             ← fetch + parseGviz + normalizeTable (Google's wire format)
+    sheets.js           ← fetchIndex/fetchCards → plain deck/card objects
+  lib/
+    analytics.js        ← track()
+    shuffle.js
+```
+
+| Flash | Ember |
+|---|---|
+| `routes/*.js` | route + controller + template (the template stays in `index.html` for now) |
+| `components/` | components |
+| `services/library.js` | service / Ember Data store |
+| `models/session.js` | model logic |
+| `data/` | adapter + serializer |
+
+**State ownership:** every field of today's `state` object gets one owner.
+
+| Today's `state` field | New owner | Ember equivalent |
+|---|---|---|
+| `sheetId`, `loadedDecks`, `allCards` | `services/library` (lives across all screens) | service / store |
+| `currentDeckTitle`, `currentDeckDesc`, `fullDeck` | removed: `ready` receives `{ deckId }` and looks the deck up in `model()` | route `model(params)` |
+| `selectedSize`, `shuffled`, `reversed` | `routes/ready`, module-level so they persist between sessions | controller / query params |
+| `deck`, `index`, `known` | a `session` object created by `routes/study` | model instance |
+| `flipped`, `hasFlipped` | `components/flashcard` | component `@tracked` state |
+
+Navigating by id (`navigate('ready', { deckId })`) means ADR-007's path-based URLs (`/deck/:id`) can replace screen names later without changing any route file.
+
+**Dependency rules:**
+```
+routes ──► components, services, models, lib
+services ──► data, lib
+models ──► (nothing: pure functions)
+data ──► (nothing but fetch)
+```
+- Only `routes/` and `components/` touch the DOM.
+- Routes never import other routes; they call `router.navigate()`.
+- Listeners that belong to one screen (e.g. study keyboard shortcuts) are added in `setup` and removed in `teardown`, not registered globally.
+
+An import that points the wrong way is a review comment.
+
+**Migration order** (the app works after every step; the refactor changes no behaviour):
+1. Switch to `type="module"`; move the pure pieces into `lib/` and `data/`.
+2. Extract `services/library.js`.
+3. Extract `models/session.js`. It's pure, so it's the natural first unit test (see ADR-008).
+4. Add `router.js`; move the screens into `routes/` one at a time.
+5. Extract `components/flashcard.js`.
+
+**Change recipes** (which files should move together; a PR that doesn't match its recipe deserves a closer look):
+
+| Change | Files |
+|---|---|
+| New card field (e.g. `audio`) | `data/sheets.js`, `components/flashcard.js`, `index.html` |
+| New screen | `routes/x.js`, its registration in `app.js`, its markup in `index.html` |
+| Swap Google Sheets for Supabase | `data/` and `services/library.js` only; no route changes |
+
+**Known issues to fix separately (separate commits, not part of the refactor):**
+- PostHog only starts when `location.hostname === "thijsjung.github.io"` (`index.html`), so analytics will stop after the Vercel move (ADR-009).
+- `repeatSession` duplicates `startSession` and has drifted from it: its `session_started` event leaves out `reversed`. `models/session.js` removes the duplication.
+- Deck titles and group names from the sheet go through `innerHTML`. Harmless while the sheet owner is trusted; an XSS hole once teachers own decks (see [feature-per-teacher-decks.md](feature-per-teacher-decks.md)).
+
+**Ruled out:**
+- Adopting a framework now: it would hide the browser fundamentals this step is meant to teach. If Flash outgrows vanilla, prefer Ember, because the learning goal is reading Ember code.
+- Introducing a bundler: native ES modules are enough at this size and keep ADR-001's no-build-step property.
+
+**Revisit when:** keeping the DOM in sync with state by hand becomes the main source of bugs or effort. That is the point to reconsider ADR-001.
