@@ -241,6 +241,11 @@ body {
   font-weight: 400;
 }
 
+.deck-item-due {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary);
+}
 
 /* ── Ready Screen ───────────────────────────────────────────────────────── */
 .ready-info {
@@ -252,6 +257,12 @@ body {
 .ready-deck-desc {
   color: var(--muted);
   font-size: 0.9375rem;
+}
+
+.ready-reviews {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary);
 }
 
 .session-size-wrap {

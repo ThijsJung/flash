@@ -4,6 +4,10 @@
 
 - **Motivation cards** — inject a fun/inspirational image card at the 1/3 and 2/3 point of a session; see [feature-motivation-cards.md](feature-motivation-cards.md) for design details
 
+## Progress
+
+- **Export/import progress** — save review progress to a file and load it in another browser. Needed before the Vercel move (ADR-009): progress is tied to the domain, so it would otherwise be lost; see ADR-011
+
 ## Deck picker
 
 - **Search decks** — filter the deck list by name or description

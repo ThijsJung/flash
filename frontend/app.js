@@ -1,3 +1,6 @@
+import { nextReview, pickCards, summarise } from './models/schedule.js';
+import * as progress from './services/progress.js';
+
 const STORAGE_KEY = 'flash_sheet_url';
 
 // ── Analytics ─────────────────────────────────────────────────────────────
@@ -43,6 +46,7 @@ const el = {
   btnBackReady:       document.getElementById('btn-back-ready'),
   readyDeckName:      document.getElementById('ready-deck-name'),
   readyDeckDesc:      document.getElementById('ready-deck-desc'),
+  readyReviews:       document.getElementById('ready-reviews'),
   sessionSizeOptions: document.getElementById('session-size-options'),
   btnStart:           document.getElementById('btn-start'),
   btnBackDecks:       document.getElementById('btn-back-decks'),
@@ -190,7 +194,7 @@ async function handleLoadDecks() {
     localStorage.setItem(STORAGE_KEY, url);
     track('sheet_loaded', { sheet_id: sheetId, deck_count: decks.length });
     renderDeckList(decks);
-    showScreen('decks');
+    showDecks();
   } catch (e) {
     track('sheet_load_error', { message: e.message });
     showUrlError(e.message);
@@ -201,10 +205,10 @@ async function handleLoadDecks() {
 }
 
 // ── Deck picker ───────────────────────────────────────────────────────────
-function makeDeckButton({ id, title, description }) {
+function makeDeckButton({ id, title, description }, dueCount) {
   const btn = document.createElement('button');
   btn.className = 'deck-item';
-  btn.innerHTML = `<span class="deck-item-name">${title}</span>${description ? `<span class="deck-item-desc">${description}</span>` : ''}`;
+  btn.innerHTML = `<span class="deck-item-name">${title}</span>${description ? `<span class="deck-item-desc">${description}</span>` : ''}${dueCount ? `<span class="deck-item-due">${dueCount} due</span>` : ''}`;
   btn.addEventListener('click', () => handleSelectDeck(id, title, description));
   return btn;
 }
@@ -227,21 +231,31 @@ function renderDeckList(decks) {
   if (groupOrder.length > 0) {
     el.groupFilter.innerHTML = '<option value="">All</option>' +
       groupOrder.map(g => `<option value="${g}">${g} (${groupCounts[g]})</option>`).join('');
-    el.groupFilter.value = '';
     el.groupFilterWrap.classList.remove('hidden');
   } else {
     el.groupFilterWrap.classList.add('hidden');
   }
-
-  applyGroupFilter('');
+  el.groupFilter.value = '';
 }
 
-function applyGroupFilter(group) {
+// Rebuilds the list on every visit, so the due counts are current
+function showDecks() {
+  applyGroupFilter();
+  showScreen('decks');
+}
+
+function applyGroupFilter() {
+  const group = el.groupFilter.value;
+  const entryFor = progress.load(state.sheetId);
+  const now = new Date();
   el.deckList.innerHTML = '';
   const decks = group
     ? state.loadedDecks.filter(d => d.group === group)
     : state.loadedDecks;
-  decks.forEach(deck => el.deckList.appendChild(makeDeckButton(deck)));
+  decks.forEach(deck => {
+    const cards = state.allCards.filter(c => c.deck_id === deck.id);
+    el.deckList.appendChild(makeDeckButton(deck, summarise(cards, entryFor, now).due));
+  });
 }
 
 function handleSelectDeck(id, title, description) {
@@ -258,15 +272,26 @@ function handleSelectDeck(id, title, description) {
 }
 
 // ── Ready screen ──────────────────────────────────────────────────────────
+function describeReviews({ due, fresh, nextDue }) {
+  if (due + fresh > 0) {
+    return [due && `${due} due`, fresh && `${fresh} new`].filter(Boolean).join(' · ');
+  }
+  const day = new Date(`${nextDue}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return `All caught up, next review ${day}`;
+}
+
 function showReadyScreen() {
   const total = state.fullDeck.length;
+  const reviews = summarise(state.fullDeck, progress.load(state.sheetId), new Date());
 
   el.readyDeckName.textContent = state.currentDeckTitle;
   el.readyDeckDesc.textContent = state.currentDeckDesc;
   el.readyDeckDesc.classList.toggle('hidden', !state.currentDeckDesc);
+  el.readyReviews.textContent = describeReviews(reviews);
 
-  // Build size slider
-  const defaultVal = total >= 20 ? 20 : total >= 10 ? 10 : total;
+  // Build size slider. Defaults to what needs studying; if nothing does, to a practice session.
+  const toStudy = reviews.due + reviews.fresh;
+  const defaultVal = toStudy > 0 ? Math.min(toStudy, 20) : total >= 20 ? 20 : total >= 10 ? 10 : total;
   state.selectedSize = defaultVal === total ? 0 : defaultVal;
 
   el.sessionSizeOptions.innerHTML = `
@@ -296,7 +321,7 @@ function showReadyScreen() {
 // ── Study session ─────────────────────────────────────────────────────────
 function startSession() {
   const ordered = state.shuffled ? shuffle(state.fullDeck) : [...state.fullDeck];
-  state.deck = state.selectedSize === 0 ? ordered : ordered.slice(0, state.selectedSize);
+  state.deck = pickCards(ordered, progress.load(state.sheetId), state.selectedSize || ordered.length, new Date());
   state.index = 0;
   state.known = 0;
   track('session_started', { deck: state.currentDeckTitle, deck_size: state.deck.length, shuffled: state.shuffled, reversed: state.reversed });
@@ -346,6 +371,11 @@ function flipCard() {
 }
 
 function handleAnswer(known) {
+  const card = state.deck[state.index];
+  if (!card) return; // session is over, summary is about to show
+  const entry = progress.load(state.sheetId)(card);
+  progress.save(state.sheetId, card, nextReview(entry, known, new Date()));
+
   track('card_rated', { deck: state.currentDeckTitle, card_index: state.index, result: known ? 'know' : 'learning' });
   if (known) state.known++;
   state.index++;
@@ -375,12 +405,12 @@ function showSummary() {
 }
 
 // ── Events ────────────────────────────────────────────────────────────────
-el.groupFilter.addEventListener('change', () => applyGroupFilter(el.groupFilter.value));
+el.groupFilter.addEventListener('change', applyGroupFilter);
 el.btnLoad.addEventListener('click', handleLoadDecks);
 el.sheetUrl.addEventListener('keydown', e => { if (e.key === 'Enter') handleLoadDecks(); });
 
 el.btnBackUrl.addEventListener('click', () => showScreen('url'));
-el.btnBackReady.addEventListener('click', () => showScreen('decks'));
+el.btnBackReady.addEventListener('click', showDecks);
 el.btnStart.addEventListener('click', startSession);
 
 document.getElementById('toggle-shuffle').addEventListener('change', e => {
@@ -391,7 +421,7 @@ document.getElementById('toggle-reverse').addEventListener('change', e => {
   state.reversed = e.target.checked;
 });
 
-el.btnBackDecks.addEventListener('click', () => showScreen('decks'));
+el.btnBackDecks.addEventListener('click', showDecks);
 
 el.card.addEventListener('click', flipCard);
 
@@ -400,7 +430,7 @@ el.btnMiss.addEventListener('click', () => handleAnswer(false));
 
 el.btnRepeat.addEventListener('click', repeatSession);
 el.btnStudyAgain.addEventListener('click', () => showReadyScreen());
-el.btnPickDeck.addEventListener('click', () => showScreen('decks'));
+el.btnPickDeck.addEventListener('click', showDecks);
 
 // Keyboard shortcuts during study
 // Space/Enter flips the card; arrow keys rate it (only available after flip)
