@@ -10,6 +10,7 @@ A lightweight, browser-based flashcard app that reads decks from a public Google
 - Card flip animation with free back-and-forth flipping
 - Session size picker (10 / 20 / All) and order toggle (Shuffled / In order)
 - Spaced repetition: cards you know come back after 3, 7, 14, then 30 days; cards you miss come back the next day. Progress is saved in your browser, so it doesn't sync between devices
+- Review all due cards from every deck (or one group) in a single session
 - Progress bar so you always know where you are in a session
 - End-of-session summary
 - Shareable links via `?sheet=SHEET_ID` query param

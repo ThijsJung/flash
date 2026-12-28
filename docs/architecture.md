@@ -256,6 +256,7 @@ An import that points the wrong way is a review comment.
 - Due dates are whole local days, not timestamps.
 - A session takes due cards first, then new cards, then cards that are not due yet.
 - Both study directions share one entry per card.
+- The deck picker offers all due cards from the visible decks as one temporary deck. It leaves out new cards, which would swamp the reviews.
 
 **Structure:** `models/schedule.js` holds the rules (pure), `services/progress.js` is the only file that reads or writes stored progress. `app.js` connects them. These are the first modules in the ADR-010 structure; the migration of the existing code is still to do.
 

@@ -199,6 +199,27 @@ body {
   border-color: var(--primary);
 }
 
+.due-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  background: var(--primary-dim);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-lg);
+}
+
+.due-panel-count {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.due-panel-decks {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
 .deck-list {
   display: flex;
   flex-direction: column;

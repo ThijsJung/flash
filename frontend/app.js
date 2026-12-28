@@ -40,6 +40,10 @@ const el = {
   btnLoad:            document.getElementById('btn-load'),
   urlError:           document.getElementById('url-error'),
   btnBackUrl:         document.getElementById('btn-back-url'),
+  duePanel:           document.getElementById('due-panel'),
+  duePanelCount:      document.getElementById('due-panel-count'),
+  duePanelDecks:      document.getElementById('due-panel-decks'),
+  btnReviewDue:       document.getElementById('btn-review-due'),
   groupFilterWrap:    document.getElementById('group-filter-wrap'),
   groupFilter:        document.getElementById('group-filter'),
   deckList:           document.getElementById('deck-list'),
@@ -252,10 +256,25 @@ function applyGroupFilter() {
   const decks = group
     ? state.loadedDecks.filter(d => d.group === group)
     : state.loadedDecks;
+  const dueCards = [];
+  let dueDeckCount = 0;
   decks.forEach(deck => {
     const cards = state.allCards.filter(c => c.deck_id === deck.id);
-    el.deckList.appendChild(makeDeckButton(deck, summarise(cards, entryFor, now).due));
+    const { due } = summarise(cards, entryFor, now);
+    el.deckList.appendChild(makeDeckButton(deck, due));
+    dueCards.push(...pickCards(cards, entryFor, due, now));
+    if (due) dueDeckCount++;
   });
+  renderDuePanel(dueCards, dueDeckCount);
+}
+
+function renderDuePanel(cards, deckCount) {
+  const source = `From ${deckCount} deck${deckCount === 1 ? '' : 's'}`;
+  el.duePanel.classList.toggle('hidden', cards.length === 0);
+  el.duePanelCount.textContent = `${cards.length} card${cards.length === 1 ? '' : 's'} due`;
+  el.duePanelDecks.textContent = source;
+  // Assigned rather than added, so each render replaces the previous set of cards
+  el.btnReviewDue.onclick = () => openDeck('Due cards', source, cards);
 }
 
 function handleSelectDeck(id, title, description) {
@@ -264,6 +283,11 @@ function handleSelectDeck(id, title, description) {
     alert(`No cards found for deck "${title}". Check that the "cards" tab has matching deck_id values.`);
     return;
   }
+  openDeck(title, description, cards);
+}
+
+// Due cards from several decks can be opened as if they were one deck
+function openDeck(title, description, cards) {
   state.currentDeckTitle = title;
   state.currentDeckDesc = description;
   state.fullDeck = cards;
