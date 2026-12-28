@@ -42,8 +42,8 @@ Row 1 is the header row. Cards start at row 2. The `notes` column is optional.
 | Clean, warm, spacious visual design | Yes |
 | EN → TR direction only | Yes |
 | Reverse cards (TR → EN) | No — later |
-| Spaced repetition | No — later |
-| Progress persistence across sessions | No — later |
+| Spaced repetition | Added after the MVP (ADR-011) |
+| Progress persistence across sessions | Added after the MVP, per browser (ADR-011) |
 | Loop through "still learning" cards | No — later |
 | Card IDs | No — later |
 | Audio pronunciation | No — later |

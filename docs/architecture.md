@@ -235,3 +235,38 @@ An import that points the wrong way is a review comment.
 - Introducing a bundler: native ES modules are enough at this size and keep ADR-001's no-build-step property.
 
 **Revisit when:** keeping the DOM in sync with state by hand becomes the main source of bugs or effort. That is the point to reconsider ADR-001.
+
+---
+
+## ADR-011: Spaced repetition — Leitner boxes in localStorage
+
+**Decision:** Schedule reviews with five Leitner boxes (1, 3, 7, 14 and 30 days) and keep the progress in the browser's `localStorage`. No backend yet; ADR-006 still holds for when there is one.
+
+**Reasoning:**
+- Leitner works with the two existing buttons. SM-2 needs three or four ratings to be useful.
+- `localStorage` was already in use for the sheet URL, and one small entry per card stays far below its size limit. IndexedDB would add an async API for no benefit.
+
+**Rules:**
+
+| Answer | Card is new | Card is due | Card is not due yet |
+|---|---|---|---|
+| Know it | box 2 | up one box, max 5 | unchanged |
+| Still learning | box 1 | box 1 | box 1 |
+
+- Due dates are whole local days, not timestamps.
+- A session takes due cards first, then new cards, then cards that are not due yet.
+- Both study directions share one entry per card.
+- The deck picker offers all due cards from the visible decks as one temporary deck. It leaves out new cards, which would swamp the reviews.
+
+**Structure:** `models/schedule.js` holds the rules (pure), `services/progress.js` is the only file that reads or writes stored progress. `app.js` connects them. These are the first modules in the ADR-010 structure; the migration of the existing code is still to do.
+
+**Accepted limits:**
+- Cards have no ID, so a card is identified by its deck and front text. Editing the front resets that card, and duplicate fronts within a deck share progress.
+- Progress lives in one browser. Clearing site data removes it, and Safari may do so after 7 days of browser use without a visit to Flash (apps added to the home screen are exempt).
+- Progress is tied to the domain, so the Vercel move (ADR-009) loses it unless export/import exists first.
+
+**Ruled out:**
+- SM-2: its ease factor needs finer ratings than two buttons give. ADR-006's `interval` and `ease_factor` columns should be reconsidered if Leitner stays.
+- An ID column in the sheet: safer against edits, but every card would need a unique ID maintained by hand.
+
+**Revisit when:** the Vercel move is planned, or someone wants to study on a second device.

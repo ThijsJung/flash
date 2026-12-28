@@ -109,6 +109,15 @@
             <div class="container">
                 <button id="btn-back-url" class="btn-back">← Back</button>
                 <h2>Choose a deck</h2>
+                <div id="due-panel" class="due-panel hidden">
+                    <div>
+                        <p id="due-panel-count" class="due-panel-count"></p>
+                        <p id="due-panel-decks" class="due-panel-decks"></p>
+                    </div>
+                    <button id="btn-review-due" class="btn btn-primary">
+                        Review
+                    </button>
+                </div>
                 <div id="group-filter-wrap" class="group-filter-wrap hidden">
                     <label for="group-filter">Group</label>
                     <select id="group-filter" class="group-filter"></select>
@@ -124,6 +133,7 @@
                 <div class="ready-info">
                     <h2 id="ready-deck-name"></h2>
                     <p id="ready-deck-desc" class="ready-deck-desc"></p>
+                    <p id="ready-reviews" class="ready-reviews"></p>
                 </div>
                 <div class="session-size-wrap">
                     <p class="session-size-label">How many cards?</p>
@@ -206,6 +216,6 @@
             </div>
         </div>
 
-        <script src="app.js"></script>
+        <script type="module" src="app.js"></script>
     </body>
 </html>
